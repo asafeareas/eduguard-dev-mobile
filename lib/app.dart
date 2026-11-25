@@ -82,6 +82,10 @@ class _EduGuardAppState extends State<EduGuardApp> {
     return _homeViewModel = HomeViewModel(
       teacher: _auth.teacher!,
       classesRepository: scope.classes,
+      attendanceRepository: scope.attendance,
+      gradesRepository: scope.grades,
+      studentsRepository: scope.students,
+      sampleDataLoader: scope.loadSampleData,
     );
   }
 
@@ -119,6 +123,7 @@ class _EduGuardAppState extends State<EduGuardApp> {
               key: ValueKey(scope!.ownerId),
               viewModel: _homeViewModelFor(scope),
               onProfileTap: _openProfile,
+              onSignOut: _auth.signOut,
             ),
           },
         );

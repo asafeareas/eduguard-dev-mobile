@@ -20,9 +20,7 @@ class AttendanceHistoryView extends StatelessWidget {
     final history = viewModel.history;
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Histórico de Chamadas'),
-      ),
+      appBar: AppBar(title: const Text('Histórico de chamadas')),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -36,8 +34,7 @@ class AttendanceHistoryView extends StatelessWidget {
                 ? const EmptyStateView(
                     icon: Icons.event_busy_outlined,
                     title: 'Nenhuma chamada registrada',
-                    message:
-                        'Realize e salve a primeira chamada para que ela apareça aqui.',
+                    message: 'Realize e salve a primeira chamada para que ela apareça aqui.',
                   )
                 : ListView.separated(
                     padding: const EdgeInsets.fromLTRB(
@@ -53,7 +50,8 @@ class AttendanceHistoryView extends StatelessWidget {
                       final session = history[index];
                       return _HistoryCard(
                         session: session,
-                        isSelected: AttendanceSession.normalizeDate(session.date) ==
+                        isSelected:
+                            AttendanceSession.normalizeDate(session.date) ==
                             viewModel.selectedDate,
                         onTap: () {
                           viewModel.loadForDate(session.date);
@@ -148,9 +146,7 @@ class _HistoryCard extends StatelessWidget {
               const Spacer(),
               Text(
                 'Abrir',
-                style: textTheme.labelMedium?.copyWith(
-                  color: AppColors.accent,
-                ),
+                style: textTheme.labelMedium?.copyWith(color: AppColors.accent),
               ),
               const Icon(
                 Icons.chevron_right_rounded,

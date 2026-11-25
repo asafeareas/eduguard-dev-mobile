@@ -7,5 +7,7 @@ import 'firebase_options.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-  runApp(const EduGuardApp());
+  // Contas novas começam vazias e recebem o guia de primeiros passos;
+  // os dados de exemplo podem ser carregados a partir dele.
+  runApp(const EduGuardApp(populateSamples: false));
 }

@@ -59,9 +59,7 @@ class AttendanceRepository {
   /// Retorna todas as chamadas salvas de uma turma específica, ordenadas da mais recente para a mais antiga
   Future<List<AttendanceSession>> getSessionsForClass(String classId) async {
     await _ready;
-    final list = _sessions.values
-        .where((s) => s.classId == classId)
-        .toList();
+    final list = _sessions.values.where((s) => s.classId == classId).toList();
 
     list.sort((a, b) => b.date.compareTo(a.date));
     return List.unmodifiable(list);
@@ -86,8 +84,9 @@ class AttendanceRepository {
     final raw = await _store!.read(storageKey);
     if (raw != null) {
       for (final item in jsonDecode(raw) as List<dynamic>) {
-        final session =
-            AttendanceSession.fromJson(item as Map<String, dynamic>);
+        final session = AttendanceSession.fromJson(
+          item as Map<String, dynamic>,
+        );
         _sessions[session.id] = session;
       }
       return;
@@ -106,41 +105,67 @@ class AttendanceRepository {
     );
   }
 
-  /// Popula chamadas de exemplo para que o professor possa consultar o histórico imediatamente
+  /// Adiciona as chamadas de exemplo (demonstração) e persiste.
+  Future<void> loadSamples() async {
+    await _ready;
+    _populateDefaultSamples();
+    await _persist();
+  }
+
+  static const _sampleTopics = [
+    'Apresentação da disciplina e plano de ensino',
+    'Conceitos fundamentais',
+    'Exercícios em sala',
+    'Estudo de caso',
+    'Atividade prática em laboratório',
+    'Revisão para a avaliação',
+  ];
+
+  /// Gera chamadas das últimas cinco semanas, nos dias de aula de cada turma,
+  /// até ontem. A chamada de hoje fica pendente para o professor registrar.
   void _populateDefaultSamples() {
     final now = DateTime.now();
-    for (final ac in AcademicClass.sampleClasses) {
+    final today = DateTime(now.year, now.month, now.day);
+    final classes = AcademicClass.sampleClasses;
+
+    for (var c = 0; c < classes.length; c++) {
+      final ac = classes[c];
       final students = SampleStudents.forClass(ac.id);
       if (students.isEmpty) continue;
 
-      // Cria 2 chamadas de datas anteriores
-      final dates = [
-        now.subtract(const Duration(days: 7)),
-        now.subtract(const Duration(days: 2)),
-      ];
+      var k = 0;
+      for (var offset = 35; offset >= 1; offset--) {
+        final day = DateTime(today.year, today.month, today.day - offset);
+        if (!ac.meetsOn(day)) continue;
 
-      for (var i = 0; i < dates.length; i++) {
-        final d = dates[i];
-        final records = students.map((s) {
-          // Determina presença determinística
-          final isPresent = ((s.id.hashCode + i * 3) % 10) >= 2;
-          return AttendanceRecord(
-            studentId: s.id,
-            studentName: s.name,
-            isPresent: isPresent,
+        final records = <AttendanceRecord>[];
+        for (var i = 0; i < students.length; i++) {
+          // Alguns estudantes faltam com frequência, para o painel de risco.
+          final frequentAbsent = i % 9 == 4;
+          final roll = (i * 37 + k * 53 + c * 11) % 100;
+          final isPresent = roll >= (frequentAbsent ? 40 : 7);
+          records.add(
+            AttendanceRecord(
+              studentId: students[i].id,
+              studentName: students[i].name,
+              isPresent: isPresent,
+              observation: !isPresent && roll % 5 == 0
+                  ? 'Atestado médico'
+                  : null,
+            ),
           );
-        }).toList();
+        }
 
         final session = AttendanceSession(
-          id: AttendanceSession.generateId(ac.id, d),
+          id: AttendanceSession.generateId(ac.id, day),
           classId: ac.id,
-          date: AttendanceSession.normalizeDate(d),
+          date: day,
           records: records,
-          updatedAt: d.add(const Duration(hours: 2)),
-          topic: i == 0 ? 'Aula Inaugural e Ementa' : 'Conceitos Fundamentais',
+          updatedAt: day.add(const Duration(hours: 22)),
+          topic: _sampleTopics[k % _sampleTopics.length],
         );
-
         _sessions[session.id] = session;
+        k++;
       }
     }
   }

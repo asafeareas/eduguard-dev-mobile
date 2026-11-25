@@ -60,7 +60,7 @@ class ClassCard extends StatelessWidget {
                           children: [
                             Icon(Icons.edit_outlined, size: 20),
                             SizedBox(width: AppSpacing.md),
-                            Text('Editar Turma'),
+                            Text('Editar turma'),
                           ],
                         ),
                       ),
@@ -69,9 +69,16 @@ class ClassCard extends StatelessWidget {
                         value: 'delete',
                         child: Row(
                           children: [
-                            Icon(Icons.delete_outline, size: 20, color: AppColors.danger),
+                            Icon(
+                              Icons.delete_outline,
+                              size: 20,
+                              color: AppColors.danger,
+                            ),
                             SizedBox(width: AppSpacing.md),
-                            Text('Excluir Turma', style: TextStyle(color: AppColors.danger)),
+                            Text(
+                              'Excluir turma',
+                              style: TextStyle(color: AppColors.danger),
+                            ),
                           ],
                         ),
                       ),
@@ -108,8 +115,8 @@ class ClassCard extends StatelessWidget {
                 label: '${academicClass.studentsCount} alunos',
               ),
               _MetaItem(
-                icon: Icons.schedule_rounded,
-                label: academicClass.shift,
+                icon: Icons.event_repeat_rounded,
+                label: academicClass.scheduleLabel,
               ),
               _MetaItem(
                 icon: Icons.meeting_room_outlined,
@@ -125,11 +132,19 @@ class ClassCard extends StatelessWidget {
           // Rodapé: próxima aula + ações rápidas
           Row(
             children: [
-              const Icon(Icons.circle, size: 7, color: AppColors.success),
+              Icon(
+                Icons.circle,
+                size: 7,
+                color: academicClass.hasSchedule
+                    ? AppColors.success
+                    : AppColors.textTertiary,
+              ),
               const SizedBox(width: AppSpacing.sm),
               Expanded(
                 child: Text(
-                  academicClass.nextClass,
+                  academicClass.hasSchedule
+                      ? 'Próxima aula: ${academicClass.nextClassLabel(DateTime.now())}'
+                      : academicClass.nextClassLabel(DateTime.now()),
                   style: textTheme.labelMedium?.copyWith(
                     color: AppColors.textPrimary,
                   ),
@@ -139,14 +154,14 @@ class ClassCard extends StatelessWidget {
               ),
               if (onAttendanceTap != null)
                 _QuickAction(
-                  tooltip: 'Fazer Chamada',
+                  tooltip: 'Fazer chamada',
                   icon: Icons.fact_check_outlined,
                   onPressed: onAttendanceTap!,
                 ),
               if (onGradesTap != null) ...[
                 const SizedBox(width: AppSpacing.xs),
                 _QuickAction(
-                  tooltip: 'Notas da Turma',
+                  tooltip: 'Lançar notas',
                   icon: Icons.grade_outlined,
                   onPressed: onGradesTap!,
                 ),

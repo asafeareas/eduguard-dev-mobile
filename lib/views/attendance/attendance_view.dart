@@ -17,10 +17,7 @@ import 'attendance_history_view.dart';
 
 /// Tela principal para realização, alteração e consulta da chamada de uma turma.
 class AttendanceView extends StatefulWidget {
-  const AttendanceView({
-    super.key,
-    required this.viewModel,
-  });
+  const AttendanceView({super.key, required this.viewModel});
 
   final AttendanceViewModel viewModel;
 
@@ -38,35 +35,83 @@ class _AttendanceViewState extends State<AttendanceView> {
     super.dispose();
   }
 
+  /// Pergunta antes de descartar marcações não salvas.
+  Future<bool> _confirmDiscard(BuildContext context) async {
+    if (!widget.viewModel.hasUnsavedChanges) return true;
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Descartar chamada?'),
+        content: const Text(
+          'As presenças e faltas marcadas nesta data ainda não foram salvas.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Continuar editando'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            child: const Text('Descartar'),
+          ),
+        ],
+      ),
+    );
+    return result ?? false;
+  }
+
+  Future<void> _goToDate(BuildContext context, DateTime date) async {
+    if (await _confirmDiscard(context)) {
+      await widget.viewModel.loadForDate(date);
+    }
+  }
+
   Future<void> _selectDate(BuildContext context) async {
     final current = widget.viewModel.selectedDate;
     final picked = await showDatePicker(
       context: context,
       initialDate: current,
       firstDate: DateTime(current.year - 1),
-      lastDate: DateTime(current.year + 1),
-      helpText: 'SELECIONE A DATA DA CHAMADA',
-      confirmText: 'CONFIRMAR',
-      cancelText: 'CANCELAR',
+      lastDate: DateTime.now(),
+      helpText: 'Data da chamada',
     );
 
-    if (picked != null && picked != current) {
-      await widget.viewModel.loadForDate(picked);
+    if (picked != null && picked != current && context.mounted) {
+      await _goToDate(context, picked);
     }
   }
 
+  Future<void> _save(BuildContext context) async {
+    final vm = widget.viewModel;
+    await vm.saveAttendance();
+    if (!context.mounted) return;
+    final presences = vm.presentCount;
+    final absences = vm.absentCount;
+    final presencesLabel = presences == 1 ? 'presença' : 'presenças';
+    final absencesLabel = absences == 1 ? 'falta' : 'faltas';
+    showAppSnackBar(
+      context,
+      'Chamada de ${vm.formattedSelectedDate} salva: '
+      '$presences $presencesLabel e $absences $absencesLabel.',
+      tone: AppTone.success,
+    );
+  }
+
   void _showTopicDialog(BuildContext context) {
-    final controller = TextEditingController(text: widget.viewModel.topic ?? '');
+    final controller = TextEditingController(
+      text: widget.viewModel.topic ?? '',
+    );
     showDialog<void>(
       context: context,
       builder: (ctx) {
         return AlertDialog(
-          title: const Text('Conteúdo / Tópico da Aula'),
+          title: const Text('Conteúdo da aula'),
           content: TextField(
             controller: controller,
             autofocus: true,
             decoration: const InputDecoration(
-              hintText: 'Ex: Introdução a Widgets, Revisão P1...',
+              hintText: 'Ex.: Introdução a widgets, revisão para a P1',
             ),
           ),
           actions: [
@@ -77,7 +122,9 @@ class _AttendanceViewState extends State<AttendanceView> {
             FilledButton(
               onPressed: () {
                 widget.viewModel.updateTopic(
-                  controller.text.trim().isEmpty ? null : controller.text.trim(),
+                  controller.text.trim().isEmpty
+                      ? null
+                      : controller.text.trim(),
                 );
                 Navigator.of(ctx).pop();
               },
@@ -104,7 +151,7 @@ class _AttendanceViewState extends State<AttendanceView> {
             autofocus: true,
             maxLines: 3,
             decoration: const InputDecoration(
-              hintText: 'Ex: Atestado médico, saída antecipada...',
+              hintText: 'Ex.: atestado médico, saída antecipada',
             ),
           ),
           actions: [
@@ -114,9 +161,7 @@ class _AttendanceViewState extends State<AttendanceView> {
                   widget.viewModel.setStudentObservation(student.id, null);
                   Navigator.of(ctx).pop();
                 },
-                style: TextButton.styleFrom(
-                  foregroundColor: AppColors.danger,
-                ),
+                style: TextButton.styleFrom(foregroundColor: AppColors.danger),
                 child: const Text('Remover'),
               ),
             TextButton(
@@ -156,189 +201,220 @@ class _AttendanceViewState extends State<AttendanceView> {
         final academicClass = vm.academicClass;
         final filteredStudents = vm.filteredStudents;
 
-        return Scaffold(
-          extendBody: true,
-          appBar: AppBar(
-            title: const Text('Registro de Frequência'),
-            actions: [
-              IconButton(
-                icon: Badge(
-                  isLabelVisible: vm.history.isNotEmpty,
-                  label: Text('${vm.history.length}'),
-                  child: const Icon(Icons.history),
+        final hasStudents = vm.totalStudentsCount > 0;
+        final isClean = vm.isSaved && !vm.hasUnsavedChanges;
+        final String statusText;
+        if (vm.hasUnsavedChanges) {
+          statusText = 'Alterações não salvas';
+        } else if (vm.isSaved) {
+          statusText = 'Chamada salva';
+        } else {
+          statusText = 'Chamada ainda não registrada';
+        }
+
+        return PopScope(
+          canPop: !vm.hasUnsavedChanges,
+          onPopInvokedWithResult: (didPop, _) async {
+            if (didPop) return;
+            final navigator = Navigator.of(context);
+            if (await _confirmDiscard(context)) navigator.pop();
+          },
+          child: Scaffold(
+            extendBody: true,
+            appBar: AppBar(
+              title: const Text('Chamada'),
+              actions: [
+                IconButton(
+                  icon: Badge(
+                    isLabelVisible: vm.history.isNotEmpty,
+                    label: Text('${vm.history.length}'),
+                    child: const Icon(Icons.history),
+                  ),
+                  tooltip: 'Histórico de chamadas',
+                  onPressed: () => _openHistory(context),
                 ),
-                tooltip: 'Histórico de Chamadas',
-                onPressed: () => _openHistory(context),
-              ),
-              const SizedBox(width: AppSpacing.xs),
-            ],
-          ),
-          bottomNavigationBar: BottomActionBar(
-            title: '${vm.presentCount} presentes de ${vm.totalStudentsCount}',
-            status: vm.isSaved
-                ? 'Chamada salva no sistema'
-                : 'Alterações pendentes de envio',
-            statusTone: vm.isSaved ? AppTone.success : AppTone.warning,
-            action: FilledButton.icon(
-              onPressed: () async {
-                await vm.saveAttendance();
-                if (context.mounted) {
-                  showAppSnackBar(
-                    context,
-                    'Chamada do dia ${vm.formattedSelectedDate} salva com sucesso! (${vm.presentCount} presentes, ${vm.absentCount} faltas)',
-                    tone: AppTone.success,
-                  );
-                }
-              },
-              icon: const Icon(Icons.check_rounded, size: AppSizes.iconMd),
-              label: Text(
-                vm.isExistingSession ? 'Atualizar Chamada' : 'Salvar Chamada',
-              ),
+                const SizedBox(width: AppSpacing.xs),
+              ],
             ),
-          ),
-          body: vm.isLoading
-              ? const LoadingStateView()
-              : Builder(
-                  // Builder garante o padding inferior da barra translúcida.
-                  builder: (context) => CustomScrollView(
-                    slivers: [
-                      // Cabeçalho da Turma
-                      SliverToBoxAdapter(
-                        child: PageHeader(
-                          title: academicClass.name,
-                          subtitle:
-                              '${academicClass.code} • ${academicClass.shift} • ${academicClass.room}',
-                          trailing: StatusBadge(
-                            label: vm.isSaved ? 'Salva' : 'Pendente',
-                            icon: vm.isSaved
-                                ? Icons.check_circle_rounded
-                                : Icons.edit_note_rounded,
-                            tone: vm.isSaved
-                                ? AppTone.success
-                                : AppTone.warning,
-                          ),
-                        ),
+            bottomNavigationBar: vm.isLoading || !hasStudents
+                ? null
+                : BottomActionBar(
+                    title:
+                        '${vm.presentCount} presentes de ${vm.totalStudentsCount}',
+                    status: statusText,
+                    statusTone: isClean ? AppTone.success : AppTone.warning,
+                    action: FilledButton.icon(
+                      onPressed: isClean ? null : () => _save(context),
+                      icon: const Icon(
+                        Icons.check_rounded,
+                        size: AppSizes.iconMd,
                       ),
-
-                      // Barra de Navegação de Data
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(
-                            AppSpacing.page,
-                            0,
-                            AppSpacing.page,
-                            AppSpacing.md,
-                          ),
-                          child: _DateNavigator(
-                            selectedDate: vm.selectedDate,
-                            formattedDate: vm.formattedSelectedDate,
-                            onPrev: () => vm.loadForDate(
-                              vm.selectedDate.subtract(const Duration(days: 1)),
+                      label: Text(
+                        vm.isExistingSession
+                            ? 'Atualizar chamada'
+                            : 'Salvar chamada',
+                      ),
+                    ),
+                  ),
+            body: vm.isLoading
+                ? const LoadingStateView(message: 'Carregando estudantes...')
+                : !hasStudents
+                ? EmptyStateView(
+                    icon: Icons.group_off_outlined,
+                    title: 'Nenhum estudante nesta turma',
+                    message:
+                        'Adicione os estudantes de ${academicClass.code} em Minhas turmas para fazer a chamada.',
+                  )
+                : Builder(
+                    // Builder garante o padding inferior da barra translúcida.
+                    builder: (context) => CustomScrollView(
+                      slivers: [
+                        // Cabeçalho da Turma
+                        SliverToBoxAdapter(
+                          child: PageHeader(
+                            title: academicClass.name,
+                            subtitle:
+                                '${academicClass.code} • ${academicClass.shift} • ${academicClass.room}',
+                            trailing: StatusBadge(
+                              label: isClean ? 'Salva' : 'Não salva',
+                              icon: isClean
+                                  ? Icons.check_circle_rounded
+                                  : Icons.edit_note_rounded,
+                              tone: isClean ? AppTone.success : AppTone.warning,
                             ),
-                            onNext: () => vm.loadForDate(
-                              vm.selectedDate.add(const Duration(days: 1)),
+                          ),
+                        ),
+
+                        // Barra de Navegação de Data
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(
+                              AppSpacing.page,
+                              0,
+                              AppSpacing.page,
+                              AppSpacing.md,
                             ),
-                            onTapDate: () => _selectDate(context),
-                            onToday: () => vm.loadForDate(DateTime.now()),
-                          ),
-                        ),
-                      ),
-
-                      // Cartão de Resumo e Métricas
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.page,
-                          ),
-                          child: _AttendanceSummaryCard(
-                            presentCount: vm.presentCount,
-                            absentCount: vm.absentCount,
-                            totalCount: vm.totalStudentsCount,
-                            attendanceRate: vm.attendanceRate,
-                            topic: vm.topic,
-                            onEditTopic: () => _showTopicDialog(context),
-                          ),
-                        ),
-                      ),
-
-                      // Ações Rápidas (Todos Presentes, Todos Ausentes)
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(
-                            AppSpacing.page,
-                            AppSpacing.md,
-                            AppSpacing.page,
-                            AppSpacing.md,
-                          ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: OutlinedButton.icon(
-                                  onPressed: () => vm.markAll(true),
-                                  icon: const Icon(
-                                    Icons.done_all_rounded,
-                                    size: AppSizes.iconSm,
-                                    color: AppColors.success,
-                                  ),
-                                  label: const Text('Todos Presentes'),
+                            child: _DateNavigator(
+                              selectedDate: vm.selectedDate,
+                              formattedDate: vm.formattedSelectedDate,
+                              onPrev: () => _goToDate(
+                                context,
+                                vm.selectedDate.subtract(
+                                  const Duration(days: 1),
                                 ),
                               ),
-                              const SizedBox(width: AppSpacing.sm),
-                              Expanded(
-                                child: OutlinedButton.icon(
-                                  onPressed: () => vm.markAll(false),
-                                  icon: const Icon(
-                                    Icons.remove_done_rounded,
-                                    size: AppSizes.iconSm,
-                                    color: AppColors.danger,
+                              onNext: vm.canGoToNextDay
+                                  ? () => _goToDate(
+                                      context,
+                                      vm.selectedDate.add(
+                                        const Duration(days: 1),
+                                      ),
+                                    )
+                                  : null,
+                              onTapDate: () => _selectDate(context),
+                              onToday: () => _goToDate(context, DateTime.now()),
+                            ),
+                          ),
+                        ),
+
+                        // Cartão de Resumo e Métricas
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.page,
+                            ),
+                            child: _AttendanceSummaryCard(
+                              presentCount: vm.presentCount,
+                              absentCount: vm.absentCount,
+                              totalCount: vm.totalStudentsCount,
+                              attendanceRate: vm.attendanceRate,
+                              topic: vm.topic,
+                              onEditTopic: () => _showTopicDialog(context),
+                            ),
+                          ),
+                        ),
+
+                        // Ações Rápidas (Todos Presentes, Todos Ausentes)
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(
+                              AppSpacing.page,
+                              AppSpacing.md,
+                              AppSpacing.page,
+                              AppSpacing.md,
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    onPressed: () => vm.markAll(true),
+                                    icon: const Icon(
+                                      Icons.done_all_rounded,
+                                      size: AppSizes.iconSm,
+                                      color: AppColors.success,
+                                    ),
+                                    label: const Text('Todos presentes'),
                                   ),
-                                  label: const Text('Todos Ausentes'),
                                 ),
-                              ),
-                            ],
+                                const SizedBox(width: AppSpacing.sm),
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    onPressed: () => vm.markAll(false),
+                                    icon: const Icon(
+                                      Icons.remove_done_rounded,
+                                      size: AppSizes.iconSm,
+                                      color: AppColors.danger,
+                                    ),
+                                    label: const Text('Todos ausentes'),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                         ),
-                      ),
 
-                      // Campo de Pesquisa de Estudantes
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(
-                            AppSpacing.page,
-                            0,
-                            AppSpacing.page,
-                            AppSpacing.md,
-                          ),
-                          child: AppSearchField(
-                            controller: _searchController,
-                            hintText: 'Filtrar estudante por nome ou matrícula...',
-                            onChanged: vm.updateSearchFilter,
-                            onClear: vm.clearSearch,
+                        // Campo de Pesquisa de Estudantes
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(
+                              AppSpacing.page,
+                              0,
+                              AppSpacing.page,
+                              AppSpacing.md,
+                            ),
+                            child: AppSearchField(
+                              controller: _searchController,
+                              hintText: 'Buscar por nome ou matrícula',
+                              onChanged: vm.updateSearchFilter,
+                              onClear: vm.clearSearch,
+                            ),
                           ),
                         ),
-                      ),
 
-                      // Lista de Estudantes
-                      if (filteredStudents.isEmpty)
-                        const SliverFillRemaining(
-                          hasScrollBody: false,
-                          child: EmptyStateView(
-                            icon: Icons.search_off_rounded,
-                            title: 'Nenhum resultado',
-                            message: 'Nenhum estudante corresponde ao filtro.',
-                          ),
-                        )
-                      else
-                        SliverPadding(
-                          padding: EdgeInsets.fromLTRB(
-                            AppSpacing.page,
-                            0,
-                            AppSpacing.page,
-                            MediaQuery.paddingOf(context).bottom + AppSpacing.xxl,
-                          ),
-                          sliver: SliverList(
-                            delegate: SliverChildBuilderDelegate(
-                              (context, index) {
+                        // Lista de Estudantes
+                        if (filteredStudents.isEmpty)
+                          const SliverFillRemaining(
+                            hasScrollBody: false,
+                            child: EmptyStateView(
+                              icon: Icons.search_off_rounded,
+                              title: 'Nenhum estudante encontrado',
+                              message: 'Nenhum nome ou matrícula contém o texto buscado.',
+                            ),
+                          )
+                        else
+                          SliverPadding(
+                            padding: EdgeInsets.fromLTRB(
+                              AppSpacing.page,
+                              0,
+                              AppSpacing.page,
+                              MediaQuery.paddingOf(context).bottom +
+                                  AppSpacing.xxl,
+                            ),
+                            sliver: SliverList(
+                              delegate: SliverChildBuilderDelegate((
+                                context,
+                                index,
+                              ) {
                                 final student = filteredStudents[index];
 
                                 return _StudentAttendanceCard(
@@ -350,14 +426,13 @@ class _AttendanceViewState extends State<AttendanceView> {
                                   onAddObservation: () =>
                                       _showObservationDialog(context, student),
                                 );
-                              },
-                              childCount: filteredStudents.length,
+                              }, childCount: filteredStudents.length),
                             ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
+          ),
         );
       },
     );
@@ -377,7 +452,7 @@ class _DateNavigator extends StatelessWidget {
   final DateTime selectedDate;
   final String formattedDate;
   final VoidCallback onPrev;
-  final VoidCallback onNext;
+  final VoidCallback? onNext;
   final VoidCallback onTapDate;
   final VoidCallback onToday;
 
@@ -385,7 +460,8 @@ class _DateNavigator extends StatelessWidget {
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     final now = DateTime.now();
-    final isToday = selectedDate.year == now.year &&
+    final isToday =
+        selectedDate.year == now.year &&
         selectedDate.month == now.month &&
         selectedDate.day == now.day;
 
@@ -535,7 +611,7 @@ class _AttendanceSummaryCard extends StatelessWidget {
                     child: Text(
                       hasTopic
                           ? 'Conteúdo: $topic'
-                          : 'Toque para adicionar conteúdo da aula',
+                          : 'Registrar o conteúdo da aula (opcional)',
                       style: textTheme.bodySmall?.copyWith(
                         color: hasTopic
                             ? AppColors.textPrimary
@@ -619,10 +695,7 @@ class _StudentAttendanceCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: AppSpacing.sm),
-              _PresenceToggle(
-                isPresent: isPresent,
-                onChanged: onSetPresence,
-              ),
+              _PresenceToggle(isPresent: isPresent, onChanged: onSetPresence),
             ],
           ),
           if (observation != null)
@@ -690,10 +763,7 @@ class _StudentAttendanceCard extends StatelessWidget {
 
 /// Controle segmentado Presente / Falta.
 class _PresenceToggle extends StatelessWidget {
-  const _PresenceToggle({
-    required this.isPresent,
-    required this.onChanged,
-  });
+  const _PresenceToggle({required this.isPresent, required this.onChanged});
 
   final bool isPresent;
   final ValueChanged<bool> onChanged;

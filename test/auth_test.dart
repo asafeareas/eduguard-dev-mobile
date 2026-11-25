@@ -55,8 +55,14 @@ void main() {
     test('exige senha forte no cadastro', () {
       expect(AuthValidators.newPassword(''), 'Crie uma senha');
       expect(AuthValidators.newPassword('abc123'), contains('8 caracteres'));
-      expect(AuthValidators.newPassword('abcdefgh'), 'Combine letras e números');
-      expect(AuthValidators.newPassword('12345678'), 'Combine letras e números');
+      expect(
+        AuthValidators.newPassword('abcdefgh'),
+        'Combine letras e números',
+      );
+      expect(
+        AuthValidators.newPassword('12345678'),
+        'Combine letras e números',
+      );
       expect(AuthValidators.newPassword('senhaSegura1'), isNull);
     });
 
@@ -81,10 +87,7 @@ void main() {
 
       final classesB = await teacherB.classes.getClasses();
       expect(classesB.map((c) => c.id), isNot(contains(_newClass.id)));
-      expect(
-        (await teacherA.classes.getClasses()).first.id,
-        _newClass.id,
-      );
+      expect((await teacherA.classes.getClasses()).first.id, _newClass.id);
 
       // Todas as chaves ficam sob o namespace do UID do professor.
       expect(
@@ -198,7 +201,8 @@ void main() {
       await login(tester);
 
       expect(find.byType(HomeView), findsOneWidget);
-      expect(find.text('Ana Souza'), findsOneWidget);
+      // O painel saúda o professor autenticado pelo primeiro nome.
+      expect(find.textContaining(RegExp(r', Ana$')), findsOneWidget);
     });
 
     testWidgets('cadastro valida o formulário e abre o dashboard', (
@@ -226,7 +230,7 @@ void main() {
 
       expect(find.byType(RegisterView), findsNothing);
       expect(find.byType(HomeView), findsOneWidget);
-      expect(find.text('Bruno Lima'), findsOneWidget);
+      expect(find.textContaining(RegExp(r', Bruno$')), findsOneWidget);
     });
 
     testWidgets('cadastro informa e-mail já utilizado', (tester) async {
@@ -289,9 +293,7 @@ void main() {
       expect(restored.first.id, _newClass.id);
     });
 
-    testWidgets('outro professor não vê as turmas do anterior', (
-      tester,
-    ) async {
+    testWidgets('outro professor não vê as turmas do anterior', (tester) async {
       auth.addAccount(
         email: 'bruno.lima@escola.edu.br',
         password: 'senhaSegura1',

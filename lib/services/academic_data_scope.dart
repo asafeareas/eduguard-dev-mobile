@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'attendance_repository.dart';
 import 'classes_repository.dart';
 import 'grades_repository.dart';
+import 'performance_service.dart';
 import 'storage/key_value_store.dart';
 import 'students_repository.dart';
 
@@ -41,6 +42,21 @@ class AcademicDataScope {
   late final AttendanceRepository attendance;
   late final GradesRepository grades;
   late final StudentsRepository students;
+
+  /// Frequência e médias calculadas a partir dos registros do professor.
+  PerformanceService get performance => PerformanceService(
+    students: students,
+    attendance: attendance,
+    grades: grades,
+  );
+
+  /// Carrega turmas, estudantes, chamadas e avaliações de demonstração.
+  Future<void> loadSampleData() async {
+    await classes.loadSamples();
+    await students.loadSamples();
+    await attendance.loadSamples();
+    await grades.loadSamples();
+  }
 }
 
 /// Disponibiliza o [AcademicDataScope] do professor autenticado para todas

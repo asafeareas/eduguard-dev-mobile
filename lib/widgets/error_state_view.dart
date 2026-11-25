@@ -7,7 +7,7 @@ import 'state_message_layout.dart';
 class ErrorStateView extends StatelessWidget {
   const ErrorStateView({
     super.key,
-    this.title = 'Ops! Algo deu errado',
+    this.title = 'Algo deu errado',
     required this.message,
     this.retryLabel = 'Tentar novamente',
     this.onRetry,

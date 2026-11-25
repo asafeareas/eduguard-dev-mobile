@@ -78,6 +78,32 @@ class AuthViewModel extends ChangeNotifier {
     }
   }
 
+  /// Atualiza o nome do professor. Retorna a mensagem de erro, se houver.
+  Future<String?> updateName(String name) async {
+    try {
+      await _authRepository.updateDisplayName(name);
+      return null;
+    } on AuthFailure catch (e) {
+      return e.message;
+    } catch (_) {
+      return 'Não foi possível salvar o nome. Tente novamente.';
+    }
+  }
+
+  /// Envia o link de troca de senha para o e-mail da conta.
+  Future<String?> sendPasswordReset() async {
+    final email = _user?.email;
+    if (email == null || email.isEmpty) return 'Conta sem e-mail cadastrado.';
+    try {
+      await _authRepository.sendPasswordReset(email);
+      return null;
+    } on AuthFailure catch (e) {
+      return e.message;
+    } catch (_) {
+      return 'Não foi possível enviar o link. Tente novamente.';
+    }
+  }
+
   @override
   void dispose() {
     _subscription.cancel();

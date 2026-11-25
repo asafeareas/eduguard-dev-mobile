@@ -2,11 +2,14 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 
-/// Exibe um aviso flutuante padronizado com ícone semântico.
+/// Exibe um aviso flutuante padronizado com ícone semântico e, opcionalmente,
+/// uma ação (ex.: "Desfazer").
 void showAppSnackBar(
   BuildContext context,
   String message, {
   AppTone tone = AppTone.neutral,
+  String? actionLabel,
+  VoidCallback? onAction,
 }) {
   final icon = switch (tone) {
     AppTone.success => Icons.check_circle_rounded,
@@ -19,6 +22,10 @@ void showAppSnackBar(
     ..hideCurrentSnackBar()
     ..showSnackBar(
       SnackBar(
+        duration: Duration(seconds: onAction == null ? 4 : 6),
+        action: actionLabel != null && onAction != null
+            ? SnackBarAction(label: actionLabel, onPressed: onAction)
+            : null,
         content: Row(
           children: [
             Icon(

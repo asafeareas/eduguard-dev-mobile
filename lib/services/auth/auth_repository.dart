@@ -19,6 +19,12 @@ abstract interface class AuthRepository {
     required String password,
   });
 
+  /// Envia um link de redefinição de senha para [email].
+  Future<void> sendPasswordReset(String email);
+
+  /// Atualiza o nome exibido do professor autenticado.
+  Future<void> updateDisplayName(String name);
+
   /// Encerra apenas a sessão; os dados acadêmicos do professor são mantidos.
   Future<void> signOut();
 }

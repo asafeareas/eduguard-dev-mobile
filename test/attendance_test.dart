@@ -233,12 +233,12 @@ void main() {
       await tester.pumpAndSettle();
 
       // Verifica elementos visuais
-      expect(find.text('Registro de Frequência'), findsOneWidget);
+      expect(find.text('Chamada'), findsOneWidget);
       expect(find.text(sampleClass.name), findsOneWidget);
       expect(find.text('23/10/2026'), findsOneWidget);
       expect(find.text('5 presentes de 5'), findsOneWidget);
-      expect(find.text('Todos Presentes'), findsOneWidget);
-      expect(find.text('Todos Ausentes'), findsOneWidget);
+      expect(find.text('Todos presentes'), findsOneWidget);
+      expect(find.text('Todos ausentes'), findsOneWidget);
 
       // Marca o primeiro aluno como ausente tocando no botão 'F'
       final fButtons = find.text('F');
@@ -249,11 +249,15 @@ void main() {
 
       expect(find.text('4 presentes de 5'), findsOneWidget);
 
-      // Toca em Salvar Chamada
-      await tester.tap(find.text('Salvar Chamada'));
+      // Toca em Salvar chamada
+      await tester.tap(find.text('Salvar chamada'));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('salva com sucesso'), findsOneWidget);
+      expect(
+        find.text('Chamada de 23/10/2026 salva: 4 presenças e 1 falta.'),
+        findsOneWidget,
+      );
+      expect(viewModel.hasUnsavedChanges, isFalse);
     });
 
     testWidgets('abre o histórico de chamadas da turma', (tester) async {
@@ -277,7 +281,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(AttendanceHistoryView), findsOneWidget);
-      expect(find.text('Histórico de Chamadas'), findsOneWidget);
+      expect(find.text('Histórico de chamadas'), findsOneWidget);
       expect(find.textContaining('chamada(s) registrada(s)'), findsOneWidget);
     });
   });

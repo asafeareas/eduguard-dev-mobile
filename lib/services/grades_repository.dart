@@ -74,9 +74,7 @@ class GradesRepository {
   /// Retorna todas as notas lançadas em uma turma
   Future<List<GradeRecord>> getGradesForClass(String classId) async {
     await _ready;
-    return List.unmodifiable(
-      _grades.values.where((g) => g.classId == classId),
-    );
+    return List.unmodifiable(_grades.values.where((g) => g.classId == classId));
   }
 
   /// Substitui as notas de uma avaliação pelas informadas.
@@ -150,6 +148,21 @@ class GradesRepository {
         'grades': _grades.values.map((g) => g.toJson()).toList(),
       }),
     );
+  }
+
+  /// Remove uma avaliação e todas as notas lançadas nela.
+  Future<void> deleteAssessment(String assessmentId) async {
+    await _ready;
+    _assessments.remove(assessmentId);
+    _grades.removeWhere((_, g) => g.assessmentId == assessmentId);
+    await _persist();
+  }
+
+  /// Adiciona as avaliações de exemplo (demonstração) e persiste.
+  Future<void> loadSamples() async {
+    await _ready;
+    _populateDefaultSamples();
+    await _persist();
   }
 
   /// Popula avaliações de exemplo e notas da primeira avaliação de cada turma

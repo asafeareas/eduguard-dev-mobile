@@ -307,7 +307,7 @@ void main() {
         (tester) async {
       await pumpGradesView(tester);
 
-      expect(find.text('Lançamento de Notas'), findsOneWidget);
+      expect(find.text('Lançamento de notas'), findsOneWidget);
       expect(find.text('Prova p1'), findsOneWidget);
       expect(find.text(students.first.name), findsOneWidget);
       expect(find.text('0 de 3 notas lançadas'), findsOneWidget);
@@ -329,12 +329,12 @@ void main() {
 
       await tester.enterText(find.byType(TextFormField).first, '9,5');
       await tester.pump();
-      await tester.tap(find.text('Salvar Notas'));
+      await tester.tap(find.text('Salvar notas'));
       await tester.pumpAndSettle();
 
       expect(vm.savedScore('p1', students.first.id), 9.5);
-      expect(find.textContaining('salvas com sucesso'), findsOneWidget);
-      expect(find.text('Atualizar Notas'), findsOneWidget);
+      expect(find.text('Notas de Prova p1 salvas: 1 de 3 lançadas.'), findsOneWidget);
+      expect(find.text('Atualizar notas'), findsOneWidget);
     });
 
     testWidgets('exibe estado vazio quando não há avaliações', (tester) async {
@@ -361,7 +361,7 @@ void main() {
       vm.setScoreInput(students.first.id, '8');
       await vm.saveGrades();
 
-      await tester.tap(find.byTooltip('Consultar Resultados'));
+      await tester.tap(find.byTooltip('Ver resultados da turma'));
       await tester.pumpAndSettle();
 
       expect(find.byType(GradeResultsView), findsOneWidget);

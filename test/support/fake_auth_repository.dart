@@ -82,6 +82,33 @@ class FakeAuthRepository implements AuthRepository {
     return user;
   }
 
+  /// E-mails que receberam link de redefinição de senha.
+  final List<String> passwordResets = [];
+
+  @override
+  Future<void> sendPasswordReset(String email) async {
+    _throwIfFailureQueued();
+    passwordResets.add(email.trim().toLowerCase());
+  }
+
+  @override
+  Future<void> updateDisplayName(String name) async {
+    _throwIfFailureQueued();
+    final current = _current;
+    if (current == null) return;
+    final updated = AuthUser(
+      uid: current.uid,
+      email: current.email,
+      displayName: name.trim(),
+    );
+    final key = current.email.toLowerCase();
+    final account = _accounts[key];
+    if (account != null) {
+      _accounts[key] = (password: account.password, user: updated);
+    }
+    _emit(updated);
+  }
+
   @override
   Future<void> signOut() async => _emit(null);
 
@@ -109,9 +136,11 @@ const testTeacher = AuthUser(
 EduGuardApp buildSignedInApp({
   AuthUser user = testTeacher,
   KeyValueStore? store,
+  bool populateSamples = true,
 }) {
   return EduGuardApp(
     authRepository: FakeAuthRepository(signedInUser: user),
     store: store ?? InMemoryKeyValueStore(),
+    populateSamples: populateSamples,
   );
 }

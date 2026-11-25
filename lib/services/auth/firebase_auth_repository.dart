@@ -57,6 +57,29 @@ class FirebaseAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<void> sendPasswordReset(String email) async {
+    try {
+      await _auth.sendPasswordResetEmail(email: email.trim());
+    } on FirebaseAuthException catch (e) {
+      // Por segurança, não revelamos se o e-mail possui conta.
+      if (e.code == 'user-not-found') return;
+      throw _mapException(e);
+    }
+  }
+
+  @override
+  Future<void> updateDisplayName(String name) async {
+    final user = _auth.currentUser;
+    if (user == null) return;
+    try {
+      await user.updateDisplayName(name.trim());
+      await user.reload();
+    } on FirebaseAuthException catch (e) {
+      throw _mapException(e);
+    }
+  }
+
+  @override
   Future<void> signOut() => _auth.signOut();
 
   static AuthUser? _toAuthUser(User? user) {

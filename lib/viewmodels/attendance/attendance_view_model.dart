@@ -5,6 +5,7 @@ import '../../models/academic/student.dart';
 import '../../models/attendance/attendance_record.dart';
 import '../../models/attendance/attendance_session.dart';
 import '../../services/attendance_repository.dart';
+import '../../services/students_repository.dart';
 import '../academic/students_view_model.dart';
 
 /// ViewModel responsável pelo fluxo de realização, alteração e consulta da chamada.
@@ -13,15 +14,38 @@ class AttendanceViewModel extends ChangeNotifier {
     required this.academicClass,
     List<Student>? students,
     required this._repository,
+    StudentsRepository? studentsRepository,
     DateTime? initialDate,
-  })  : _students = students ?? SampleStudents.forClass(academicClass.id),
-        _selectedDate = AttendanceSession.normalizeDate(initialDate ?? DateTime.now()) {
+  }) : _studentsRepository = students == null ? studentsRepository : null,
+       _students =
+           students ??
+           (studentsRepository == null
+               ? SampleStudents.forClass(academicClass.id)
+               : const []),
+       _selectedDate = AttendanceSession.normalizeDate(
+         initialDate ?? DateTime.now(),
+       ) {
     _initializeForCurrentDate();
   }
 
   final AcademicClass academicClass;
-  final List<Student> _students;
+
+  /// Quando informado, a lista de estudantes vem do cadastro da turma.
+  final StudentsRepository? _studentsRepository;
+  List<Student> _students;
   final AttendanceRepository _repository;
+  bool _isDirty = false;
+  bool _isDisposed = false;
+
+  /// Indica se há marcações feitas e ainda não salvas.
+  bool get hasUnsavedChanges => _isDirty;
+
+  DateTime get _today => AttendanceSession.normalizeDate(DateTime.now());
+
+  /// Não é possível registrar chamada em datas futuras.
+  bool get canGoToNextDay => _selectedDate.isBefore(_today);
+
+  bool get isToday => _selectedDate == _today;
 
   DateTime _selectedDate;
   final Map<String, bool> _attendanceMap = {};
@@ -68,9 +92,8 @@ class AttendanceViewModel extends ChangeNotifier {
 
   int get absentCount => totalStudentsCount - presentCount;
 
-  double get attendanceRate => totalStudentsCount == 0
-      ? 0.0
-      : (presentCount / totalStudentsCount) * 100;
+  double get attendanceRate =>
+      totalStudentsCount == 0 ? 0.0 : (presentCount / totalStudentsCount) * 100;
 
   bool isPresent(String studentId) => _attendanceMap[studentId] ?? true;
 
@@ -79,6 +102,13 @@ class AttendanceViewModel extends ChangeNotifier {
   Future<void> _initializeForCurrentDate() async {
     _isLoading = true;
     notifyListeners();
+
+    final studentsRepository = _studentsRepository;
+    if (studentsRepository != null) {
+      _students = List.of(
+        await studentsRepository.getStudentsForClass(academicClass.id),
+      )..sort((a, b) => a.name.compareTo(b.name));
+    }
 
     await loadForDate(_selectedDate);
     await loadHistory();
@@ -89,8 +119,10 @@ class AttendanceViewModel extends ChangeNotifier {
 
   /// Carrega a chamada para uma data específica
   Future<void> loadForDate(DateTime date) async {
-    final normalized = AttendanceSession.normalizeDate(date);
+    var normalized = AttendanceSession.normalizeDate(date);
+    if (normalized.isAfter(_today)) normalized = _today;
     _selectedDate = normalized;
+    _isDirty = false;
 
     final existingSession = await _repository.getSession(
       academicClass.id,
@@ -137,6 +169,7 @@ class AttendanceViewModel extends ChangeNotifier {
     final current = _attendanceMap[studentId] ?? true;
     _attendanceMap[studentId] = !current;
     _isSaved = false;
+    _isDirty = true;
     notifyListeners();
   }
 
@@ -148,6 +181,7 @@ class AttendanceViewModel extends ChangeNotifier {
     if (_attendanceMap[studentId] == isPresent) return;
     _attendanceMap[studentId] = isPresent;
     _isSaved = false;
+    _isDirty = true;
     notifyListeners();
   }
 
@@ -157,13 +191,17 @@ class AttendanceViewModel extends ChangeNotifier {
       _attendanceMap[s.id] = isPresent;
     }
     _isSaved = false;
+    _isDirty = true;
     notifyListeners();
   }
 
   /// Define a justificativa ou observação de um estudante
   void setStudentObservation(String studentId, String? observation) {
-    _observationMap[studentId] = observation?.trim().isEmpty == true ? null : observation?.trim();
+    _observationMap[studentId] = observation?.trim().isEmpty == true
+        ? null
+        : observation?.trim();
     _isSaved = false;
+    _isDirty = true;
     notifyListeners();
   }
 
@@ -171,6 +209,7 @@ class AttendanceViewModel extends ChangeNotifier {
   void updateTopic(String? topic) {
     _topic = topic;
     _isSaved = false;
+    _isDirty = true;
     notifyListeners();
   }
 
@@ -209,6 +248,7 @@ class AttendanceViewModel extends ChangeNotifier {
     await _repository.saveSession(session);
 
     _isSaved = true;
+    _isDirty = false;
     _isExistingSession = true;
     await loadHistory();
     notifyListeners();
@@ -218,5 +258,16 @@ class AttendanceViewModel extends ChangeNotifier {
   Future<void> loadHistory() async {
     _history = await _repository.getSessionsForClass(academicClass.id);
     notifyListeners();
+  }
+
+  @override
+  void notifyListeners() {
+    if (!_isDisposed) super.notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    super.dispose();
   }
 }

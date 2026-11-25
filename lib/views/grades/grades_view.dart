@@ -21,10 +21,7 @@ import 'grade_results_view.dart';
 
 /// Tela de lançamento e edição das notas de uma turma por avaliação.
 class GradesView extends StatefulWidget {
-  const GradesView({
-    super.key,
-    required this.viewModel,
-  });
+  const GradesView({super.key, required this.viewModel});
 
   final GradesViewModel viewModel;
 
@@ -48,9 +45,9 @@ class _GradesViewState extends State<GradesView> {
     final result = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Descartar alterações?'),
+        title: const Text('Descartar notas?'),
         content: const Text(
-          'Existem notas não salvas nesta avaliação. Deseja descartá-las?',
+          'As notas digitadas nesta avaliação ainda não foram salvas.',
         ),
         actions: [
           TextButton(
@@ -101,7 +98,8 @@ class _GradesViewState extends State<GradesView> {
     if (success) {
       _showFeedback(
         context,
-        'Notas de "${vm.selectedAssessment?.title}" salvas com sucesso! (${vm.launchedCount} de ${vm.totalStudentsCount} lançadas)',
+        'Notas de ${vm.selectedAssessment?.title} salvas: '
+        '${vm.launchedCount} de ${vm.totalStudentsCount} lançadas.',
         tone: AppTone.success,
       );
     } else {
@@ -125,13 +123,18 @@ class _GradesViewState extends State<GradesView> {
     }
   }
 
-  void _showAddAssessmentSheet(BuildContext context) {
-    final titleCtrl = TextEditingController();
-    final maxScoreCtrl = TextEditingController(text: '10');
-    final weightCtrl = TextEditingController(text: '1');
+  void _showAddAssessmentSheet(BuildContext context, {Assessment? initial}) {
+    final isEditing = initial != null;
+    final titleCtrl = TextEditingController(text: initial?.title);
+    final maxScoreCtrl = TextEditingController(
+      text: Assessment.formatScore(initial?.maxScore ?? 10),
+    );
+    final weightCtrl = TextEditingController(
+      text: Assessment.formatScore(initial?.weight ?? 1),
+    );
     final formKey = GlobalKey<FormState>();
-    var type = AssessmentType.exam;
-    var date = DateTime.now();
+    var type = initial?.type ?? AssessmentType.exam;
+    var date = initial?.date ?? DateTime.now();
 
     String? validatePositive(String? v, {required double max}) {
       final value = GradesViewModel.parseScore(v ?? '');
@@ -161,16 +164,18 @@ class _GradesViewState extends State<GradesView> {
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const SheetHeader(
-                        title: 'Nova Avaliação',
-                        subtitle: 'Defina o tipo, a escala e o peso',
+                      SheetHeader(
+                        title: isEditing
+                            ? 'Editar avaliação'
+                            : 'Nova avaliação',
+                        subtitle: 'O peso define quanto ela conta na média.',
                       ),
                       const SizedBox(height: AppSpacing.xl),
                       TextFormField(
                         controller: titleCtrl,
                         decoration: const InputDecoration(
                           labelText: 'Título da avaliação',
-                          hintText: 'Ex: Prova 1, Lista de Exercícios...',
+                          hintText: 'Ex.: Prova 1, Lista de exercícios',
                           prefixIcon: Icon(Icons.assignment_outlined),
                         ),
                         validator: (v) => (v == null || v.trim().isEmpty)
@@ -180,9 +185,7 @@ class _GradesViewState extends State<GradesView> {
                       const SizedBox(height: AppSpacing.md),
                       DropdownButtonFormField<AssessmentType>(
                         initialValue: type,
-                        decoration: const InputDecoration(
-                          labelText: 'Tipo',
-                        ),
+                        decoration: const InputDecoration(labelText: 'Tipo'),
                         items: AssessmentType.values
                             .map(
                               (t) => DropdownMenuItem(
@@ -200,13 +203,14 @@ class _GradesViewState extends State<GradesView> {
                           Expanded(
                             child: TextFormField(
                               controller: maxScoreCtrl,
-                              keyboardType: const TextInputType.numberWithOptions(
-                                decimal: true,
-                              ),
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
                               decoration: const InputDecoration(
                                 labelText: 'Nota máxima',
-                                hintText: 'Ex: 10',
-                                    ),
+                                hintText: 'Ex.: 10',
+                              ),
                               validator: (v) => validatePositive(v, max: 100),
                             ),
                           ),
@@ -214,13 +218,14 @@ class _GradesViewState extends State<GradesView> {
                           Expanded(
                             child: TextFormField(
                               controller: weightCtrl,
-                              keyboardType: const TextInputType.numberWithOptions(
-                                decimal: true,
-                              ),
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
                               decoration: const InputDecoration(
                                 labelText: 'Peso',
-                                hintText: 'Ex: 2',
-                                    ),
+                                hintText: 'Ex.: 2',
+                              ),
                               validator: (v) => validatePositive(v, max: 10),
                             ),
                           ),
@@ -234,9 +239,7 @@ class _GradesViewState extends State<GradesView> {
                             initialDate: date,
                             firstDate: DateTime(date.year - 1),
                             lastDate: DateTime(date.year + 1),
-                            helpText: 'DATA DA AVALIAÇÃO',
-                            confirmText: 'CONFIRMAR',
-                            cancelText: 'CANCELAR',
+                            helpText: 'Data da avaliação',
                           );
                           if (picked != null) {
                             setSheetState(() => date = picked);
@@ -259,30 +262,67 @@ class _GradesViewState extends State<GradesView> {
                               return;
                             }
                             final title = titleCtrl.text.trim();
-                            final created =
-                                await widget.viewModel.createAssessment(
-                              title: title,
-                              type: type,
-                              maxScore:
-                                  GradesViewModel.parseScore(maxScoreCtrl.text)!,
-                              weight:
-                                  GradesViewModel.parseScore(weightCtrl.text)!,
-                              date: date,
-                            );
+                            final maxScore = GradesViewModel.parseScore(
+                              maxScoreCtrl.text,
+                            )!;
+                            final weight = GradesViewModel.parseScore(
+                              weightCtrl.text,
+                            )!;
+                            if (isEditing) {
+                              final error = await widget.viewModel
+                                  .updateAssessment(
+                                    initial.copyWith(
+                                      title: title,
+                                      type: type,
+                                      maxScore: maxScore,
+                                      weight: weight,
+                                      date: DateTime(
+                                        date.year,
+                                        date.month,
+                                        date.day,
+                                      ),
+                                    ),
+                                  );
+                              if (error != null) {
+                                if (context.mounted) {
+                                  _showFeedback(
+                                    context,
+                                    error,
+                                    tone: AppTone.danger,
+                                  );
+                                }
+                                return;
+                              }
+                              if (ctx.mounted) Navigator.of(ctx).pop();
+                              if (context.mounted) {
+                                _showFeedback(context, '$title atualizada.');
+                              }
+                              return;
+                            }
+                            final created = await widget.viewModel
+                                .createAssessment(
+                                  title: title,
+                                  type: type,
+                                  maxScore: maxScore,
+                                  weight: weight,
+                                  date: date,
+                                );
                             if (ctx.mounted) Navigator.of(ctx).pop();
                             if (context.mounted) {
                               _showFeedback(
                                 context,
                                 created
-                                    ? 'Avaliação "$title" cadastrada!'
-                                    : 'Não foi possível cadastrar a avaliação.',
+                                    ? '$title criada. Já pode lançar as notas.'
+                                    : 'Não foi possível criar a avaliação.',
                                 tone: created
                                     ? AppTone.success
                                     : AppTone.danger,
                               );
                             }
                           },
-                          child: const Text('Salvar Avaliação'),
+                          child: Text(
+                            isEditing ? 'Salvar alterações' : 'Criar avaliação',
+                          ),
                         ),
                       ),
                     ],
@@ -294,6 +334,52 @@ class _GradesViewState extends State<GradesView> {
         );
       },
     );
+  }
+
+  Future<void> _deleteAssessment(BuildContext context, Assessment a) async {
+    final vm = widget.viewModel;
+    final launched = vm.savedCount(a.id);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Excluir avaliação?'),
+        content: Text(
+          launched == 0
+              ? '${a.title} será excluída. Nenhuma nota foi lançada nela.'
+              : '${a.title} e as $launched notas lançadas nela serão excluídas. '
+                    'Isso altera a média dos estudantes e não pode ser desfeito.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            child: const Text('Excluir'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+    vm.discardChanges();
+    final deleted = await vm.deleteAssessment(a.id);
+    if (!context.mounted) return;
+    _showFeedback(
+      context,
+      deleted
+          ? '${a.title} excluída.'
+          : 'Não foi possível excluir a avaliação.',
+      tone: deleted ? AppTone.neutral : AppTone.danger,
+    );
+  }
+
+  Future<void> _editAssessment(BuildContext context, Assessment a) async {
+    if (await _confirmDiscard(context) && context.mounted) {
+      widget.viewModel.discardChanges();
+      _showAddAssessmentSheet(context, initial: a);
+    }
   }
 
   Future<void> _addAssessment(BuildContext context) async {
@@ -324,19 +410,19 @@ class _GradesViewState extends State<GradesView> {
           child: Scaffold(
             extendBody: true,
             appBar: AppBar(
-              title: const Text('Lançamento de Notas'),
+              title: const Text('Lançamento de notas'),
               actions: [
                 if (status == GradesStatus.success)
                   IconButton(
                     icon: const Icon(Icons.bar_chart_rounded),
-                    tooltip: 'Consultar Resultados',
+                    tooltip: 'Ver resultados da turma',
                     onPressed: () => _openResults(context),
                   ),
                 if (status == GradesStatus.success ||
                     status == GradesStatus.empty)
                   IconButton(
                     icon: const Icon(Icons.add_rounded),
-                    tooltip: 'Nova Avaliação',
+                    tooltip: 'Nova avaliação',
                     onPressed: () => _addAssessment(context),
                   ),
                 const SizedBox(width: AppSpacing.xs),
@@ -379,7 +465,8 @@ class _GradesViewState extends State<GradesView> {
     if (status == GradesStatus.error) {
       return ErrorStateView(
         title: 'Falha ao carregar notas',
-        message: vm.errorMessage ??
+        message:
+            vm.errorMessage ??
             'Ocorreu uma falha inesperada ao carregar as avaliações da turma.',
         retryLabel: 'Tentar novamente',
         onRetry: vm.loadAssessments,
@@ -392,8 +479,9 @@ class _GradesViewState extends State<GradesView> {
         icon: Icons.assignment_outlined,
         title: 'Nenhuma avaliação cadastrada',
         message:
-            'Cadastre uma avaliação para ${vm.academicClass.name} e defina a escala de notas antes de lançar os resultados.',
-        actionLabel: 'Cadastrar avaliação',
+            'Crie a primeira avaliação de ${vm.academicClass.code} com escala e peso. '
+            'Depois, lance as notas de cada estudante.',
+        actionLabel: 'Criar avaliação',
         onActionPressed: () => _showAddAssessmentSheet(context),
       );
     }
@@ -458,6 +546,8 @@ class _GradesViewState extends State<GradesView> {
               pendingCount: vm.pendingCount,
               average: vm.currentAverage,
               hasUnsavedChanges: vm.hasUnsavedChanges,
+              onEdit: () => _editAssessment(context, assessment),
+              onDelete: () => _deleteAssessment(context, assessment),
             ),
           ),
         ),
@@ -468,7 +558,7 @@ class _GradesViewState extends State<GradesView> {
             padding: const EdgeInsets.all(AppSpacing.page),
             child: AppSearchField(
               controller: _searchController,
-              hintText: 'Filtrar estudante por nome ou matrícula...',
+              hintText: 'Buscar por nome ou matrícula',
               onChanged: vm.updateSearchFilter,
               onClear: vm.clearSearch,
             ),
@@ -481,8 +571,8 @@ class _GradesViewState extends State<GradesView> {
             hasScrollBody: false,
             child: EmptyStateView(
               icon: Icons.search_off_rounded,
-              title: 'Nenhum resultado',
-              message: 'Nenhum estudante corresponde ao filtro.',
+              title: 'Nenhum estudante encontrado',
+              message: 'Nenhum nome ou matrícula contém o texto buscado.',
             ),
           )
         else
@@ -494,22 +584,19 @@ class _GradesViewState extends State<GradesView> {
               MediaQuery.paddingOf(context).bottom + AppSpacing.xxl,
             ),
             sliver: SliverList(
-              delegate: SliverChildBuilderDelegate(
-                (context, index) {
-                  final student = filteredStudents[index];
-                  return _StudentGradeCard(
-                    key: ValueKey(
-                      'grade-${assessment.id}-${student.id}-${vm.inputsVersion}',
-                    ),
-                    student: student,
-                    maxScore: assessment.maxScore,
-                    initialValue: vm.scoreInput(student.id),
-                    errorText: vm.scoreError(student.id),
-                    onChanged: (value) => vm.setScoreInput(student.id, value),
-                  );
-                },
-                childCount: filteredStudents.length,
-              ),
+              delegate: SliverChildBuilderDelegate((context, index) {
+                final student = filteredStudents[index];
+                return _StudentGradeCard(
+                  key: ValueKey(
+                    'grade-${assessment.id}-${student.id}-${vm.inputsVersion}',
+                  ),
+                  student: student,
+                  maxScore: assessment.maxScore,
+                  initialValue: vm.scoreInput(student.id),
+                  errorText: vm.scoreError(student.id),
+                  onChanged: (value) => vm.setScoreInput(student.id, value),
+                );
+              }, childCount: filteredStudents.length),
             ),
           ),
       ],
@@ -524,6 +611,8 @@ class _AssessmentSummaryCard extends StatelessWidget {
     required this.pendingCount,
     required this.average,
     required this.hasUnsavedChanges,
+    required this.onEdit,
+    required this.onDelete,
   });
 
   final Assessment assessment;
@@ -531,6 +620,8 @@ class _AssessmentSummaryCard extends StatelessWidget {
   final int pendingCount;
   final double? average;
   final bool hasUnsavedChanges;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -549,11 +640,52 @@ class _AssessmentSummaryCard extends StatelessWidget {
                 ),
               ),
               StatusBadge(
-                label: hasUnsavedChanges ? 'Pendente' : 'Salva',
+                label: hasUnsavedChanges ? 'Não salva' : 'Salva',
                 icon: hasUnsavedChanges
                     ? Icons.edit_note_rounded
                     : Icons.check_circle_rounded,
                 tone: hasUnsavedChanges ? AppTone.warning : AppTone.success,
+              ),
+              PopupMenuButton<String>(
+                tooltip: 'Opções da avaliação',
+                icon: const Icon(
+                  Icons.more_vert,
+                  size: AppSizes.iconMd,
+                  color: AppColors.textTertiary,
+                ),
+                onSelected: (value) {
+                  if (value == 'edit') onEdit();
+                  if (value == 'delete') onDelete();
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(
+                    value: 'edit',
+                    child: Row(
+                      children: [
+                        Icon(Icons.edit_outlined, size: 20),
+                        SizedBox(width: AppSpacing.md),
+                        Text('Editar avaliação'),
+                      ],
+                    ),
+                  ),
+                  PopupMenuItem(
+                    value: 'delete',
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.delete_outline,
+                          size: 20,
+                          color: AppColors.danger,
+                        ),
+                        SizedBox(width: AppSpacing.md),
+                        Text(
+                          'Excluir avaliação',
+                          style: TextStyle(color: AppColors.danger),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
@@ -676,8 +808,9 @@ class _StudentGradeCard extends StatelessWidget {
               onChanged: onChanged,
               textAlign: TextAlign.center,
               style: AppTypography.numeric(textTheme.titleSmall),
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
               inputFormatters: [
                 FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]')),
                 LengthLimitingTextInputFormatter(6),
@@ -728,10 +861,10 @@ class _SaveBar extends StatelessWidget {
       statusText = '$errorCount nota(s) inválida(s)';
       statusTone = AppTone.danger;
     } else if (hasUnsavedChanges) {
-      statusText = 'Alterações pendentes de envio';
+      statusText = 'Alterações não salvas';
       statusTone = AppTone.warning;
     } else {
-      statusText = 'Notas salvas no sistema';
+      statusText = 'Notas salvas';
       statusTone = AppTone.success;
     }
 
@@ -751,7 +884,7 @@ class _SaveBar extends StatelessWidget {
                 ),
               )
             : const Icon(Icons.check_rounded, size: AppSizes.iconMd),
-        label: Text(isExistingLaunch ? 'Atualizar Notas' : 'Salvar Notas'),
+        label: Text(isExistingLaunch ? 'Atualizar notas' : 'Salvar notas'),
       ),
     );
   }

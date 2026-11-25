@@ -25,7 +25,7 @@ class GradeResultsView extends StatelessWidget {
         final students = vm.allStudents;
 
         return Scaffold(
-          appBar: AppBar(title: const Text('Resultados da Turma')),
+          appBar: AppBar(title: const Text('Resultados da turma')),
           body: CustomScrollView(
             slivers: [
               const SliverPadding(
@@ -44,19 +44,16 @@ class GradeResultsView extends StatelessWidget {
                   horizontal: AppSpacing.page,
                 ),
                 sliver: SliverList(
-                  delegate: SliverChildBuilderDelegate(
-                    (context, index) {
-                      final a = assessments[index];
-                      return _AssessmentResultCard(
-                        assessment: a,
-                        savedCount: vm.savedCount(a.id),
-                        totalCount: vm.totalStudentsCount,
-                        average: vm.savedAverage(a.id),
-                        onEdit: () => Navigator.of(context).pop(a.id),
-                      );
-                    },
-                    childCount: assessments.length,
-                  ),
+                  delegate: SliverChildBuilderDelegate((context, index) {
+                    final a = assessments[index];
+                    return _AssessmentResultCard(
+                      assessment: a,
+                      savedCount: vm.savedCount(a.id),
+                      totalCount: vm.totalStudentsCount,
+                      average: vm.savedAverage(a.id),
+                      onEdit: () => Navigator.of(context).pop(a.id),
+                    );
+                  }, childCount: assessments.length),
                 ),
               ),
               const SliverPadding(
@@ -68,9 +65,8 @@ class GradeResultsView extends StatelessWidget {
                 ),
                 sliver: SliverToBoxAdapter(
                   child: SectionHeader(
-                    title: 'Notas por Estudante',
-                    subtitle:
-                        'Média ponderada na escala 0 a 10, considerando as avaliações com nota lançada.',
+                    title: 'Notas por estudante',
+                    subtitle: 'Média ponderada na escala 0 a 10, considerando as avaliações com nota lançada.',
                   ),
                 ),
               ),
@@ -82,60 +78,55 @@ class GradeResultsView extends StatelessWidget {
                   AppSpacing.xxl,
                 ),
                 sliver: SliverList(
-                  delegate: SliverChildBuilderDelegate(
-                    (context, index) {
-                      final student = students[index];
-                      final average = vm.weightedAverage(student.id);
+                  delegate: SliverChildBuilderDelegate((context, index) {
+                    final student = students[index];
+                    final average = vm.weightedAverage(student.id);
 
-                      return AppCard(
-                        margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-                        padding: const EdgeInsets.all(AppSpacing.md + 2),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                AppAvatar(
-                                  initials: student.initials,
-                                  size: AppSizes.avatarSm,
+                    return AppCard(
+                      margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+                      padding: const EdgeInsets.all(AppSpacing.md + 2),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              AppAvatar(
+                                initials: student.initials,
+                                size: AppSizes.avatarSm,
+                              ),
+                              const SizedBox(width: AppSpacing.md),
+                              Expanded(
+                                child: Text(
+                                  student.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.titleSmall,
                                 ),
-                                const SizedBox(width: AppSpacing.md),
-                                Expanded(
-                                  child: Text(
-                                    student.name,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleSmall,
-                                  ),
-                                ),
-                                const SizedBox(width: AppSpacing.sm),
-                                StatusBadge(
-                                  label:
-                                      'Média ${average == null ? '—' : Assessment.formatScore(average)}',
-                                  tone: AppTone.accent,
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: AppSpacing.md),
-                            Wrap(
-                              spacing: AppSpacing.xs + 2,
-                              runSpacing: AppSpacing.xs + 2,
-                              children: assessments.map((a) {
-                                final score = vm.savedScore(a.id, student.id);
-                                return StatusBadge(
-                                  label:
-                                      '${a.title}: ${score == null ? '—' : '${Assessment.formatScore(score)}/${Assessment.formatScore(a.maxScore)}'}',
-                                );
-                              }).toList(),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
-                    childCount: students.length,
-                  ),
+                              ),
+                              const SizedBox(width: AppSpacing.sm),
+                              StatusBadge(
+                                label:
+                                    'Média ${average == null ? '—' : Assessment.formatScore(average)}',
+                                tone: AppTone.accent,
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: AppSpacing.md),
+                          Wrap(
+                            spacing: AppSpacing.xs + 2,
+                            runSpacing: AppSpacing.xs + 2,
+                            children: assessments.map((a) {
+                              final score = vm.savedScore(a.id, student.id);
+                              return StatusBadge(
+                                label:
+                                    '${a.title}: ${score == null ? '—' : '${Assessment.formatScore(score)}/${Assessment.formatScore(a.maxScore)}'}',
+                              );
+                            }).toList(),
+                          ),
+                        ],
+                      ),
+                    );
+                  }, childCount: students.length),
                 ),
               ),
             ],
@@ -189,9 +180,8 @@ class _AssessmentResultCard extends StatelessWidget {
                 const SizedBox(height: AppSpacing.xs),
                 Text(
                   '$savedCount de $totalCount notas • Média ${average == null ? '—' : Assessment.formatScore(average!)}',
-                  style: AppTypography.numeric(textTheme.labelMedium).copyWith(
-                    color: AppColors.textPrimary,
-                  ),
+                  style: AppTypography.numeric(textTheme.labelMedium)
+                      .copyWith(color: AppColors.textPrimary),
                 ),
               ],
             ),

@@ -29,7 +29,7 @@ void main() {
       await tester.pumpAndSettle();
 
       // Verifica título da tela
-      expect(find.text('Turmas Cadastradas'), findsOneWidget);
+      expect(find.text('Minhas turmas'), findsOneWidget);
 
       // Verifica primeira turma de exemplo
       expect(find.text('Engenharia de Software II'), findsOneWidget);
@@ -70,9 +70,9 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byType(ErrorStateView), findsOneWidget);
-      expect(find.text('Falha ao sincronizar turmas'), findsOneWidget);
+      expect(find.text('Não foi possível carregar suas turmas'), findsOneWidget);
       expect(find.text('Falha no servidor institucional.'), findsOneWidget);
-      expect(find.text('Recarregar turmas'), findsOneWidget);
+      expect(find.text('Tentar novamente'), findsOneWidget);
     });
 
     testWidgets('filtra as turmas em tempo real ao digitar no campo de busca',

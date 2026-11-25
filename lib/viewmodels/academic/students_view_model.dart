@@ -2,6 +2,8 @@ import 'package:flutter/foundation.dart';
 
 import '../../models/academic/academic_class.dart';
 import '../../models/academic/student.dart';
+import '../../models/academic/student_performance.dart';
+import '../../services/performance_service.dart';
 import '../../services/students_repository.dart';
 
 class StudentsViewModel extends ChangeNotifier {
@@ -9,19 +11,66 @@ class StudentsViewModel extends ChangeNotifier {
     required this.academicClass,
     List<Student>? students,
     StudentsRepository? repository,
+    PerformanceService? performance,
     this.onStudentsCountChanged,
-  })  : _repository = repository,
-        _students = students != null
-            ? List.of(students)
-            : (repository != null
-                ? []
-                : List.of(SampleStudents.forClass(academicClass.id))) {
+  }) : _repository = repository,
+       _performanceService = performance,
+       _students = students != null
+           ? List.of(students)
+           : (repository != null
+                 ? []
+                 : List.of(SampleStudents.forClass(academicClass.id))) {
     if (repository != null && students == null) {
       _isLoading = true;
       _loadFromRepository();
     } else {
       _isLoading = false;
+      refreshPerformance();
     }
+  }
+
+  final PerformanceService? _performanceService;
+  Map<String, StudentPerformance> _performance = const {};
+  bool _isDisposed = false;
+
+  /// Frequência e média calculadas a partir das chamadas e notas.
+  /// Sem serviço de desempenho (ex.: testes), retorna dados vazios.
+  StudentPerformance performanceOf(String studentId) =>
+      _performance[studentId] ?? StudentPerformance.empty;
+
+  bool get hasPerformance => _performanceService != null;
+
+  /// Estudantes abaixo da frequência ou da média mínimas.
+  int get atRiskCount => _students
+      .where(
+        (s) =>
+            s.classId == academicClass.id &&
+            performanceOf(s.id).standing == AcademicStanding.atRisk,
+      )
+      .length;
+
+  /// Recalcula frequência e médias (ex.: ao voltar de uma chamada).
+  Future<void> refreshPerformance() async {
+    final service = _performanceService;
+    if (service == null) return;
+    final result = await service.forClass(
+      academicClass,
+      studentList: _students
+          .where((s) => s.classId == academicClass.id)
+          .toList(),
+    );
+    _performance = result.byStudent;
+    _notify();
+  }
+
+  void _notify() {
+    if (!_isDisposed) notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    super.dispose();
   }
 
   final AcademicClass academicClass;
@@ -38,8 +87,9 @@ class StudentsViewModel extends ChangeNotifier {
       _students.where((s) => s.classId == academicClass.id).length;
 
   List<Student> get students {
-    final classStudents =
-        _students.where((student) => student.classId == academicClass.id);
+    final classStudents = _students.where(
+      (student) => student.classId == academicClass.id,
+    );
     if (_searchQuery.trim().isEmpty) {
       return List.unmodifiable(classStudents.toList());
     }
@@ -65,10 +115,11 @@ class StudentsViewModel extends ChangeNotifier {
 
   Future<void> _loadFromRepository() async {
     if (_repository == null) return;
-    final loaded = await _repository!.getStudentsForClass(academicClass.id);
-    _students = List.of(loaded);
+    final loaded = await _repository.getStudentsForClass(academicClass.id);
+    _students = List.of(loaded)..sort((a, b) => a.name.compareTo(b.name));
     _isLoading = false;
-    notifyListeners();
+    _notify();
+    await refreshPerformance();
   }
 
   /// Adiciona um novo estudante na turma
@@ -87,10 +138,25 @@ class StudentsViewModel extends ChangeNotifier {
       averageGrade: 0.0,
     );
 
-    _students.insert(0, newStudent);
+    _students
+      ..add(newStudent)
+      ..sort((a, b) => a.name.compareTo(b.name));
     notifyListeners();
     onStudentsCountChanged?.call(totalStudentsCount);
     await _repository?.saveStudent(newStudent);
+    await refreshPerformance();
+  }
+
+  /// Reinsere um estudante removido (ação "Desfazer").
+  Future<void> restoreStudent(Student student) async {
+    if (_students.any((s) => s.id == student.id)) return;
+    _students
+      ..add(student)
+      ..sort((a, b) => a.name.compareTo(b.name));
+    notifyListeners();
+    onStudentsCountChanged?.call(totalStudentsCount);
+    await _repository?.saveStudent(student);
+    await refreshPerformance();
   }
 
   /// Atualiza os dados de um estudante existente

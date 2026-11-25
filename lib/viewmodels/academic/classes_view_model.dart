@@ -50,6 +50,9 @@ class ClassesViewModel extends ChangeNotifier {
     }).toList();
   }
 
+  /// Todas as turmas do professor, ignorando a busca atual.
+  List<AcademicClass> get classes => List.unmodifiable(_classes);
+
   int get totalClassesCount => _classes.length;
 
   int get totalStudentsCount =>
@@ -67,7 +70,7 @@ class ClassesViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Recarrega as turmas (suporta simulação assíncrona)
+  /// Recarrega as turmas. [forceError] e [forceEmpty] existem para testes.
   Future<void> loadClasses({
     bool forceError = false,
     bool forceEmpty = false,
@@ -76,12 +79,9 @@ class ClassesViewModel extends ChangeNotifier {
     _errorMessage = null;
     notifyListeners();
 
-    // Simula uma requisição de rede rápida
-    await Future.delayed(const Duration(milliseconds: 350));
-
     if (forceError) {
       _status = ClassesStatus.error;
-      _errorMessage = 'Falha na sincronização com o servidor acadêmico. Verifique sua conexão e tente novamente.';
+      _errorMessage = 'Os dados salvos neste aparelho não puderam ser lidos.';
       notifyListeners();
       return;
     }
@@ -130,7 +130,8 @@ class ClassesViewModel extends ChangeNotifier {
   /// Força o estado de erro para demonstração/testes
   void simulateError([String? message]) {
     _status = ClassesStatus.error;
-    _errorMessage = message ?? 'Erro ao carregar a lista de turmas. Não foi possível conectar ao sistema institucional.';
+    _errorMessage =
+        message ?? 'Os dados salvos neste aparelho não puderam ser lidos.';
     notifyListeners();
   }
 
@@ -179,14 +180,33 @@ class ClassesViewModel extends ChangeNotifier {
     }
   }
 
-  /// Remove uma turma pelo ID
-  void removeClass(String id) {
+  /// Reinsere uma turma removida (ação "Desfazer").
+  void restoreClass(AcademicClass academicClass, int index) {
+    if (_classes.any((c) => c.id == academicClass.id)) return;
+    _classes.insert(index.clamp(0, _classes.length), academicClass);
+    _status = ClassesStatus.success;
+    notifyListeners();
+    _persist();
+  }
+
+  /// Indica se já existe outra turma com o mesmo código.
+  bool isCodeTaken(String code, {String? exceptId}) {
+    final normalized = code.trim().toLowerCase();
+    return _classes.any(
+      (c) => c.id != exceptId && c.code.trim().toLowerCase() == normalized,
+    );
+  }
+
+  /// Remove uma turma pelo ID e retorna sua posição na lista (ou -1).
+  int removeClass(String id) {
+    final index = _classes.indexWhere((c) => c.id == id);
     _classes.removeWhere((c) => c.id == id);
     if (_classes.isEmpty) {
       _status = ClassesStatus.empty;
     }
     notifyListeners();
     _persist();
+    return index;
   }
 
   @override

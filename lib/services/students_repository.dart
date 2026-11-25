@@ -55,6 +55,18 @@ class StudentsRepository {
     await _persist();
   }
 
+  /// Adiciona os estudantes de exemplo (demonstração) e persiste.
+  Future<void> loadSamples() async {
+    await _ready;
+    final existing = _students.map((s) => s.id).toSet();
+    for (final ac in AcademicClass.sampleClasses) {
+      _students.addAll(
+        SampleStudents.forClass(ac.id).where((s) => !existing.contains(s.id)),
+      );
+    }
+    await _persist();
+  }
+
   void _populateDefaultSamples() {
     for (final ac in AcademicClass.sampleClasses) {
       _students.addAll(SampleStudents.forClass(ac.id));
@@ -84,4 +96,3 @@ class StudentsRepository {
     );
   }
 }
-

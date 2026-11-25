@@ -5,15 +5,10 @@ import '../../models/academic/student.dart';
 import '../../models/grades/assessment.dart';
 import '../../models/grades/grade_record.dart';
 import '../../services/grades_repository.dart';
+import '../../services/students_repository.dart';
 import '../academic/students_view_model.dart';
 
-enum GradesStatus {
-  initial,
-  loading,
-  success,
-  empty,
-  error,
-}
+enum GradesStatus { initial, loading, success, empty, error }
 
 /// ViewModel responsável pelo lançamento, validação, edição e consulta de notas de uma turma.
 class GradesViewModel extends ChangeNotifier {
@@ -21,12 +16,21 @@ class GradesViewModel extends ChangeNotifier {
     required this.academicClass,
     List<Student>? students,
     required this._repository,
-  })  : _students = students ?? SampleStudents.forClass(academicClass.id) {
+    StudentsRepository? studentsRepository,
+  }) : _studentsRepository = students == null ? studentsRepository : null,
+       _students =
+           students ??
+           (studentsRepository == null
+               ? SampleStudents.forClass(academicClass.id)
+               : const []) {
     loadAssessments();
   }
 
   final AcademicClass academicClass;
-  final List<Student> _students;
+
+  /// Quando informado, a lista de estudantes vem do cadastro da turma.
+  StudentsRepository? _studentsRepository;
+  List<Student> _students;
   final GradesRepository _repository;
 
   GradesStatus _status = GradesStatus.initial;
@@ -117,7 +121,10 @@ class GradesViewModel extends ChangeNotifier {
       _savedGrades[_selectedAssessmentId]?.isNotEmpty ?? false;
 
   bool get canSave =>
-      selectedAssessment != null && !_isSaving && !hasErrors && _hasUnsavedChanges;
+      selectedAssessment != null &&
+      !_isSaving &&
+      !hasErrors &&
+      _hasUnsavedChanges;
 
   /// Converte o texto digitado em nota, aceitando vírgula ou ponto decimal.
   static double? parseScore(String input) {
@@ -188,6 +195,13 @@ class GradesViewModel extends ChangeNotifier {
     notifyListeners();
 
     try {
+      final studentsRepository = _studentsRepository;
+      if (studentsRepository != null) {
+        _students = List.of(
+          await studentsRepository.getStudentsForClass(academicClass.id),
+        )..sort((a, b) => a.name.compareTo(b.name));
+        _studentsRepository = null;
+      }
       _assessments = List.of(
         await _repository.getAssessmentsForClass(academicClass.id),
       );
@@ -250,6 +264,35 @@ class GradesViewModel extends ChangeNotifier {
     return true;
   }
 
+  /// Atualiza título, tipo, escala, peso ou data de uma avaliação.
+  /// Rejeita uma nota máxima menor que alguma nota já lançada.
+  Future<String?> updateAssessment(Assessment updated) async {
+    final saved = _savedGrades[updated.id]?.values ?? const <double>[];
+    if (saved.any((score) => score > updated.maxScore)) {
+      return 'Há notas lançadas acima de ${Assessment.formatScore(updated.maxScore)}. '
+          'Ajuste essas notas antes de reduzir a escala.';
+    }
+    try {
+      await _repository.saveAssessment(updated);
+    } catch (_) {
+      return 'Não foi possível salvar a avaliação.';
+    }
+    await loadAssessments();
+    return null;
+  }
+
+  /// Exclui uma avaliação e as notas lançadas nela.
+  Future<bool> deleteAssessment(String assessmentId) async {
+    try {
+      await _repository.deleteAssessment(assessmentId);
+    } catch (_) {
+      return false;
+    }
+    if (_selectedAssessmentId == assessmentId) _selectedAssessmentId = null;
+    await loadAssessments();
+    return true;
+  }
+
   /// Salva as notas da avaliação selecionada.
   /// Retorna `false` se houver notas inválidas ou falha na persistência.
   Future<bool> saveGrades() async {
@@ -282,7 +325,8 @@ class GradesViewModel extends ChangeNotifier {
       _fillInputsFromSaved();
       return true;
     } catch (_) {
-      _errorMessage = 'Falha ao salvar as notas. Suas alterações foram mantidas.';
+      _errorMessage =
+          'Falha ao salvar as notas. Suas alterações foram mantidas.';
       return false;
     } finally {
       _isSaving = false;
@@ -297,7 +341,8 @@ class GradesViewModel extends ChangeNotifier {
       _savedGrades[assessmentId]?[studentId];
 
   /// Quantidade de notas salvas em uma avaliação
-  int savedCount(String assessmentId) => _savedGrades[assessmentId]?.length ?? 0;
+  int savedCount(String assessmentId) =>
+      _savedGrades[assessmentId]?.length ?? 0;
 
   /// Média salva da turma em uma avaliação
   double? savedAverage(String assessmentId) {
@@ -325,8 +370,7 @@ class GradesViewModel extends ChangeNotifier {
     final grades = await _repository.getGradesForClass(academicClass.id);
     _savedGrades.clear();
     for (final g in grades) {
-      _savedGrades.putIfAbsent(g.assessmentId, () => {})[g.studentId] =
-          g.score;
+      _savedGrades.putIfAbsent(g.assessmentId, () => {})[g.studentId] = g.score;
     }
   }
 

@@ -43,6 +43,16 @@ class ClassesRepository {
     await _persist();
   }
 
+  /// Adiciona as turmas de exemplo (demonstração) e persiste.
+  Future<void> loadSamples() async {
+    await _ready;
+    final existing = _classes.map((c) => c.id).toSet();
+    _classes.addAll(
+      AcademicClass.sampleClasses.where((c) => !existing.contains(c.id)),
+    );
+    await _persist();
+  }
+
   Future<void> _restore(bool populateSamples) async {
     final raw = await _store!.read(storageKey);
     if (raw != null) {

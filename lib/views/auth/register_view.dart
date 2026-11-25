@@ -56,9 +56,8 @@ class _RegisterViewState extends State<RegisterView> {
 
         return AuthLayout(
           showBack: true,
-          title: 'Criar conta',
-          subtitle:
-              'Cadastre-se para gerenciar suas turmas, frequências e notas.',
+          title: 'Crie sua conta',
+          subtitle: 'São quatro campos. Em seguida, você cadastra sua primeira turma.',
           form: Form(
             key: _formKey,
             child: AutofillGroup(
